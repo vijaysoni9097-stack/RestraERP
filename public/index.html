@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f6f7f4" />
+  <title>Kavora — Restaurant operations</title>
+  <link rel="icon" type="image/png" href="/kavora-emblem.png" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/theme.css" />
+  <link rel="stylesheet" href="/modules.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><img class="brand-mark" src="/kavora-emblem.png" alt="Kavora crown and fork emblem" /><div><strong>Kavora</strong><small>RESTAURANT OS</small></div></div>
+      <div class="outlet-switch"><span class="outlet-icon">✳</span><div><strong id="outlet-name">The Saffron Table</strong><small id="outlet-location">Indiranagar · Outlet 01</small></div><span class="chevron">⌄</span></div>
+      <div class="side-label">OPERATIONS</div>
+      <nav class="main-nav">
+        <button data-view="overview" class="nav-item active"><span class="nav-icon">◫</span>Overview</button>
+        <button data-view="counter" class="nav-item"><span class="nav-icon">＋</span>Point of sale<span class="nav-badge" id="counter-count">0</span></button>
+        <button data-view="floor" class="nav-item"><span class="nav-icon">▦</span>Floor & tables</button>
+        <button data-view="reservations" class="nav-item"><span class="nav-icon">◷</span>Reservations</button>
+        <button data-view="kitchen" class="nav-item"><span class="nav-icon">♨</span>Kitchen display<span class="nav-badge hot" id="kitchen-count">0</span></button>
+        <button data-view="billing" class="nav-item"><span class="nav-icon">▤</span>Bills & payments</button>
+      </nav>
+      <div class="side-label lower-label">MANAGEMENT</div>
+      <nav class="main-nav secondary-nav">
+        <button data-view="menu" class="nav-item"><span class="nav-icon">◉</span>Menu & pricing</button>
+        <button data-view="inventory" class="nav-item"><span class="nav-icon">▧</span>Inventory</button>
+        <button data-view="purchasing" class="nav-item"><span class="nav-icon">⇄</span>Purchasing</button>
+        <button data-view="customers" class="nav-item"><span class="nav-icon">◌</span>Customers</button>
+        <button data-view="staff" class="nav-item"><span class="nav-icon">♙</span>Staff & shifts</button>
+        <button data-view="reports" class="nav-item"><span class="nav-icon">▥</span>Reports</button>
+        <button data-view="settings" class="nav-item"><span class="nav-icon">⚙</span>Settings</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="network-card"><div class="network-top"><span class="live-dot"></span><strong>Workspace sync</strong><span class="online-label">LIVE</span></div><p id="network-copy">Connecting to restaurant workspace…</p><button id="copy-link" class="copy-link">Copy kitchen link <span>↗</span></button></div>
+        <div class="user-card"><div class="avatar">AS</div><div class="user-info"><strong>Arjun Sharma</strong><small>Owner · Admin</small></div><button class="more" id="logout" title="Sign out" aria-label="Sign out">↗</button></div>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="crumb-current">Overview</strong></div><div class="top-actions"><div class="clock" id="clock">--:--</div><div class="top-divider"></div><button class="icon-button" aria-label="Notifications">♧<i></i></button><div class="top-avatar">AS</div></div></header>
+      <section id="view" class="content"></section>
+    </main>
+  </div>
+  <footer class="app-footer" aria-label="Kavora license and offer">
+    <span class="sr-only">Licensed by Engineer Square. Kavora offers one connected workspace for restaurant counter, kitchen, billing and inventory.</span>
+    <div class="footer-ticker" aria-hidden="true"><div class="footer-ticker-track"><span>Licensed by Engineer Square <b>·</b> Kavora offers one connected workspace for your counter, kitchen, billing and inventory.</span><span>Licensed by Engineer Square <b>·</b> Kavora offers one connected workspace for your counter, kitchen, billing and inventory.</span><span>Licensed by Engineer Square <b>·</b> Kavora offers one connected workspace for your counter, kitchen, billing and inventory.</span><span>Licensed by Engineer Square <b>·</b> Kavora offers one connected workspace for your counter, kitchen, billing and inventory.</span></div></div>
+  </footer>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

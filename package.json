@@ -1,0 +1,28 @@
+{
+  "name": "kavora-local",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local-first restaurant counter and kitchen system",
+  "main": "desktop.js",
+  "scripts": {
+    "start": "electron .",
+    "start:server": "node server.js",
+    "package": "electron-builder",
+    "package:mac": "electron-builder --mac",
+    "package:mac:native": "sh scripts/build-macos-app.sh",
+    "package:win": "electron-builder --win",
+    "package:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.engineersquare.kavora",
+    "productName": "Kavora",
+    "files": ["desktop.js", "server.js", "public/**/*"],
+    "mac": { "target": ["dmg"] },
+    "win": { "target": ["nsis"], "artifactName": "Kavora-${version}-windows-x64.${ext}" },
+    "linux": { "target": ["AppImage"] }
+  }
+}

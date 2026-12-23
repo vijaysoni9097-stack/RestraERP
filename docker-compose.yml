@@ -1,0 +1,17 @@
+services:
+  kavora:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-4173}:4173"
+    environment:
+      PORT: 4173
+      HOST: 0.0.0.0
+      KAVORA_DATA_DIR: /data
+      KAVORA_USER: ${KAVORA_USER:-owner}
+      KAVORA_PASSWORD: ${KAVORA_PASSWORD}
+    volumes:
+      - kavora-data:/data
+
+volumes:
+  kavora-data:

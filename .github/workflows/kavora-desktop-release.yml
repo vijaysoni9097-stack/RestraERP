@@ -1,0 +1,97 @@
+name: Kavora desktop release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-latest
+            command: npm run package:win
+            file: Kavora-${{ github.ref_name }}-windows-x64.exe
+          - platform: macos
+            runner: macos-15
+            command: npm run package:mac:native
+            file: Kavora-${{ github.ref_name }}-macos-arm64.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - shell: bash
+        run: ${{ matrix.command }}
+      - name: Stage release package
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "${{ matrix.platform }}" == windows ]]; then
+            source_file="dist/Kavora-${version}-windows-x64.exe"
+          else
+            source_file="dist/Kavora-${version}-macos-arm64.dmg"
+          fi
+          test -s "$source_file"
+          mkdir -p release
+          cp "$source_file" "release/$(basename "$source_file")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kavora-${{ matrix.platform }}
+          path: release/Kavora-*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kavora-*
+          path: release
+          merge-multiple: true
+      - name: Publish paired downloads and site catalogue
+        env:
+          GH_TOKEN: ${{ secrets.ENGINEERSQUARE_DOWNLOADS_TOKEN }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          BUILD_RUN: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo 'Add ENGINEERSQUARE_DOWNLOADS_TOKEN with release and contents write access to engineersquare-downloads.'; exit 1; }
+          version=$(node -p "require('./package.json').version")
+          short=${SOURCE_COMMIT:0:7}
+          tag="kavora-v${version}-${short}-r${RUN_NUMBER}"
+          windows="release/Kavora-${version}-windows-x64.exe"
+          mac="release/Kavora-${version}-macos-arm64.dmg"
+          test -s "$windows" && test -s "$mac"
+          gh release create "$tag" "$windows" "$mac" --repo Vijaysoni9097/engineersquare-downloads --title "Kavora ${version}" --notes "Kavora desktop packages built from ${SOURCE_REPOSITORY}@${SOURCE_COMMIT}."
+          build_url="https://github.com/${SOURCE_REPOSITORY}/actions/runs/${BUILD_RUN}"
+          base="https://github.com/Vijaysoni9097/engineersquare-downloads/releases/download/${tag}"
+          win_sha=$(shasum -a 256 "$windows" | awk '{print $1}')
+          mac_sha=$(shasum -a 256 "$mac" | awk '{print $1}')
+          win_bytes=$(wc -c < "$windows" | tr -d ' ')
+          mac_bytes=$(wc -c < "$mac" | tr -d ' ')
+          jq -n --arg version "$version" --arg commit "$SOURCE_COMMIT" --arg tag "$tag" --arg build "$build_url" \
+            --arg win "$base/$(basename "$windows")" --arg winSha "$win_sha" --argjson winBytes "$win_bytes" \
+            --arg mac "$base/$(basename "$mac")" --arg macSha "$mac_sha" --argjson macBytes "$mac_bytes" \
+            '{schemaVersion:1,productId:"kavora",version:$version,sourceCommit:$commit,releaseTag:$tag,buildStartedAt:(now|todate),files:[{productId:"kavora",platform:"windows",architecture:"x64",version:$version,sourceCommit:$commit,buildUrl:$build,url:$win,sha256:$winSha,bytes:$winBytes},{productId:"kavora",platform:"macos",architecture:"arm64",version:$version,sourceCommit:$commit,buildUrl:$build,url:$mac,sha256:$macSha,bytes:$macBytes}]}' > release/catalogue.json
+          gh repo clone Vijaysoni9097/engineersquare-downloads downloads
+          cp release/catalogue.json downloads/catalogue/kavora.json
+          cd downloads
+          git config user.name 'Engineer Square release automation'
+          git config user.email 'actions@users.noreply.github.com'
+          git add catalogue/kavora.json
+          git commit -m "Publish Kavora ${version} desktop catalogue"
+          git push origin HEAD:main
