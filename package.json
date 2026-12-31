@@ -7,10 +7,12 @@
   "scripts": {
     "start": "electron .",
     "start:server": "node server.js",
+    "test:release": "node --test tests/release/*.test.mjs",
+    "test:smoke": "node scripts/smoke-server.mjs",
     "package": "electron-builder",
     "package:mac": "electron-builder --mac",
     "package:mac:native": "sh scripts/build-macos-app.sh",
-    "package:win": "electron-builder --win",
+    "package:win": "electron-builder --win nsis --x64 --publish never",
     "package:linux": "electron-builder --linux"
   },
   "devDependencies": {

@@ -39,6 +39,7 @@ function render() {
   document.querySelector('#counter-count').textContent = open.length;
   document.querySelector('#kitchen-count').textContent = activeKitchen.length;
   const target = document.querySelector('#view');
+  target.dataset.view = state.view;
   target.innerHTML = ({ overview: renderOverview, counter: renderCounter, floor: renderFloor, reservations: renderReservations, kitchen: renderKitchen, billing: renderBilling, menu: renderMenu, inventory: renderInventory, purchasing: renderPurchasing, customers: renderCustomers, staff: renderStaff, reports: renderReports, settings: renderSettings }[state.view] || renderOverview)();
   bindViewActions();
 }
@@ -52,18 +53,21 @@ function renderOverview() {
   const revenue = moneySummary(today.filter(order => order.paid));
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const hour = new Date().getHours(); const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  return `${heading('SERVICE OVERVIEW', `${greeting}, Arjun`, 'Here’s what’s happening at The Saffron Table today.', `<span class="date-pill">◷ &nbsp;${date}</span><button class="primary-button" data-go="counter">＋ &nbsp; New order</button>`)}
+  const restaurant = safe(state.settings.restaurantName || 'The Saffron Table');
+  return `${heading('SERVICE OVERVIEW', `${greeting}, Arjun`, `Here’s what’s happening at ${restaurant} today.`, `<span class="date-pill">◷ &nbsp;${date}</span><button class="primary-button" data-go="counter">＋ &nbsp; New order</button>`)}
     <div class="stats-grid">
       ${statCard('Today’s sales', money(revenue), '<span class="positive">● Live</span> &nbsp; Paid bills', '₹')}
       ${statCard('Open orders', open.length, 'Across dine-in & takeaway', '≋')}
       ${statCard('In the kitchen', prep.length, 'Waiting or being prepared', '♨', true)}
       ${statCard('Avg. order value', today.length ? money(Math.round(moneySummary(today) / today.length)) : '₹0', 'Based on today’s orders', '↗')}
     </div>
-    <div class="dashboard-grid">
-      <section class="panel"><div class="panel-head"><div><div class="panel-title">Live orders</div><div class="panel-subtitle">Counter and kitchen updates appear here instantly</div></div><button class="text-action" data-go="billing">View all &nbsp; →</button></div>${renderOrderTable(today.slice(0, 6))}</section>
-      <section class="panel"><div class="panel-head"><div><div class="panel-title">Kitchen pulse</div><div class="panel-subtitle">Orders currently in preparation</div></div><button class="text-action" data-go="kitchen">Open display &nbsp; →</button></div><div class="order-list">${prep.length ? prep.slice(0, 4).map(order => miniOrder(order)).join('') : '<div class="empty-hint">The kitchen is all caught up ✨</div>'}</div></section>
-    </div>
-    <div class="quick-actions"><button class="quick-action" data-go="counter"><span>＋</span><span><strong>Start an order</strong><small>Open the counter</small></span></button><button class="quick-action" data-go="kitchen"><span>♨</span><span><strong>Kitchen display</strong><small>Send orders to prep</small></span></button><button class="quick-action" data-go="billing"><span>▤</span><span><strong>Take a payment</strong><small>Close an open bill</small></span></button></div>`;
+    <div class="dashboard-grid overview-grid">
+      <section class="panel live-orders-panel" aria-labelledby="live-orders-title"><div class="panel-head"><div><div class="panel-title" id="live-orders-title">Live orders <span class="panel-count">${open.length} open</span></div><div class="panel-subtitle">Your counter, kitchen and billing at a glance</div></div><button class="text-action" data-go="billing">View all &nbsp; →</button></div><div class="order-table-wrap" tabindex="0" role="region" aria-label="Recent orders">${renderOrderTable(today.slice(0, 6))}</div><div class="panel-foot"><span class="live-dot" aria-hidden="true"></span>Updates automatically as service moves</div></section>
+      <div class="overview-side">
+        <section class="panel kitchen-pulse-panel" aria-labelledby="kitchen-pulse-title"><div class="panel-head"><div><div class="panel-title" id="kitchen-pulse-title">Kitchen pulse <span class="panel-count warm">${prep.length}</span></div><div class="panel-subtitle">Waiting & in preparation</div></div><button class="text-action" data-go="kitchen">Open &nbsp; →</button></div><div class="order-list">${prep.length ? prep.slice(0, 4).map(order => miniOrder(order)).join('') : '<div class="empty-hint">The kitchen is all caught up ✨</div>'}</div></section>
+        <section class="panel shortcuts-panel" aria-labelledby="shortcuts-title"><div class="panel-head"><div class="panel-title" id="shortcuts-title">Quick actions</div><span class="shortcut-caption">KEEP SERVICE MOVING</span></div><div class="quick-actions"><button class="quick-action" data-go="counter"><span aria-hidden="true">＋</span><span><strong>Start an order</strong><small>Open the counter</small></span><b aria-hidden="true">↗</b></button><button class="quick-action" data-go="kitchen"><span aria-hidden="true">♨</span><span><strong>Kitchen display</strong><small>Manage preparation</small></span><b aria-hidden="true">↗</b></button><button class="quick-action" data-go="billing"><span aria-hidden="true">▤</span><span><strong>Take a payment</strong><small>Close an open bill</small></span><b aria-hidden="true">↗</b></button></div></section>
+      </div>
+    </div>`;
 }
 function statCard(name, value, foot, icon, orange = false) { return `<div class="stat-card"><div class="stat-top">${name}<span class="stat-icon ${orange ? 'orange' : ''}">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-foot">${foot}</div></div>`; }
 function renderOrderTable(orders) {

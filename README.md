@@ -6,7 +6,7 @@ The UI follows the local Karivo application's visual language: forest-green navi
 
 ## Run on one development computer
 
-Requirements for development: Node.js 20 or newer and npm. To build the native macOS app, Xcode Command Line Tools are also required.
+Requirements for development: Node.js 22.12 or newer and npm. To build the native macOS app, Xcode Command Line Tools are also required.
 
 ```sh
 npm install
@@ -54,9 +54,13 @@ To run only the local API during development, use `npm run start:server`. To pac
 
 The app uses the Engineer Square universal installation endpoints at `https://www.engineersquare.in/api/licensing/{register,status,activate}`. A new device is shown as pending in the Engineer Square activation admin. An administrator issues and separately supplies its five-digit code. The app binds the resulting signed licence to the installation and hashed device identity. A repeated activation request is safe to retry on that same installation.
 
-`.github/workflows/kavora-desktop-release.yml` builds a Windows x64 installer and a macOS arm64 DMG from one commit, calculates SHA-256 and byte sizes, publishes both files to the `Vijaysoni9097/engineersquare-downloads` GitHub release repository, and updates its `catalogue/kavora.json`. Add a repository Actions secret named `ENGINEERSQUARE_DOWNLOADS_TOKEN` with release and contents write access to that downloads repository. Run **Kavora desktop release** from GitHub Actions after committing the source. The Engineer Square website reads the catalogue and lists Kavora under `/downloads` when a complete Windows/Mac pair is available.
+The **Kavora desktop release** workflow in `.github/workflows/kavora-desktop-release.yml` runs on pushes to `main`, version tags, pull requests and manual dispatch. It builds a Windows x64 NSIS installer and an Apple-silicon Mac DMG from the same committed source. Native jobs check the installed Windows runtime and the mounted Mac bundle, including service startup with isolated temporary data. A separate job verifies both package identities, architectures, versions, SHA-256 checksums and sizes before saving the `Kavora-desktop-release` artifact. A manual `source_sha` input can require an exact commit, and version tags must match `package.json`.
 
-Engineer Square website source changes also need to be deployed through its connected Vercel project. Kavora is registered as product ID `kavora`; code issuance uses the existing product admin and signing configuration. The signing key must remain configured server side and match the public key embedded in this app.
+After verification, eligible `main` runs use the same downloads-only GitHub App publisher as HisabERP and Preclinic. The publisher uploads an immutable Windows/Mac pair to `Vijaysoni9097/engineersquare-downloads` and advances only `catalogue/kavora.json`. Pull requests and tags do not publish customer downloads. Failed or superseded builds preserve the current catalogue and previous release assets. The Engineer Square website already recognizes `kavora` and revalidates catalogue requests every 60 seconds; GitHub CDN caching can add a delay. No website deployment is needed for subsequent installer releases.
+
+The shared downloads publisher needs its Kavora source registration before first publication. The tested patch, required GitHub Actions settings and rollout order are in [the download integration guide](docs/desktop-downloads.md). Publishing remains disabled until those settings are supplied. The old `ENGINEERSQUARE_DOWNLOADS_TOKEN` personal-token secret is no longer used.
+
+Kavora activation continues to use product ID `kavora`, the existing product admin and the server-side signing configuration. Download publishing does not require customer or activation data.
 
 ## Current screens
 

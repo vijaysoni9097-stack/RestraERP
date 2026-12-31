@@ -19,8 +19,10 @@ async function createWindow() {
     target = remote.origin;
   } else {
     const { startServer, initialUser, initialPassword, initialPasswordCreated } = require('./server');
-    server = await startServer();
-    if (initialPasswordCreated) {
+    const startingServer = !server;
+    if (startingServer) server = await startServer();
+    target = `http://127.0.0.1:${server.address().port}`;
+    if (startingServer && initialPasswordCreated) {
       const result = await dialog.showMessageBox({
         type: 'info',
         title: 'Your Kavora owner sign-in',
@@ -50,7 +52,17 @@ async function createWindow() {
   await window.loadURL(`${target}${screen ? `/?screen=${encodeURIComponent(screen)}` : ''}`);
 }
 
-app.whenReady().then(createWindow);
+function openWindow() {
+  return createWindow().catch(error => {
+    const message = error.code === 'EADDRINUSE'
+      ? `Port ${process.env.PORT || 4173} is already in use. Close the other Kavora instance, or run npm start -- --port=4174 to preview on another port.`
+      : error.message;
+    dialog.showErrorBox('Kavora could not start', message);
+    app.quit();
+  });
+}
+
+app.whenReady().then(openWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => { if (server) server.close(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) openWindow(); });

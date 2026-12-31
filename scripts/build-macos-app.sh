@@ -5,7 +5,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 APP="$ROOT/dist/Kavora.app"
 CONTENTS="$APP/Contents"
 RESOURCES="$CONTENTS/Resources"
-NODE_PATH=$(command -v node)
+NODE_BINARY=$(command -v node)
 VERSION=$(node -p "require('$ROOT/package.json').version")
 
 rm -rf "$APP"
@@ -26,8 +26,9 @@ python3 "$ROOT/scripts/pngs-to-icns.py" "$ICONSET" "$RESOURCES/Kavora.icns"
 rm -rf "$ICONSET"
 
 ditto "$ROOT/server.js" "$RESOURCES/server.js"
+ditto "$ROOT/package.json" "$RESOURCES/package.json"
 ditto "$ROOT/public" "$RESOURCES/public"
-ditto "$NODE_PATH" "$RESOURCES/node"
+ditto "$NODE_BINARY" "$RESOURCES/node"
 chmod 755 "$RESOURCES/node"
 
 cat > "$CONTENTS/Info.plist" <<PLIST
@@ -53,7 +54,11 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$APP"
-hdiutil create -ov -format UDZO -volname Kavora -srcfolder "$APP" \
+DMG_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/kavora-dmg.XXXXXX")
+trap 'rm -rf "$DMG_ROOT"' EXIT
+ditto "$APP" "$DMG_ROOT/Kavora.app"
+ln -s /Applications "$DMG_ROOT/Applications"
+hdiutil create -ov -format UDZO -volname Kavora -srcfolder "$DMG_ROOT" \
   "$ROOT/dist/Kavora-$VERSION-macos-arm64.dmg" >/dev/null
 echo "Built $APP"
 echo "Built $ROOT/dist/Kavora-$VERSION-macos-arm64.dmg"

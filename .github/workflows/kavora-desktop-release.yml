@@ -1,97 +1,186 @@
 name: Kavora desktop release
 
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Expected source commit (optional)
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: kavora-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  native:
+    name: Build and verify ${{ matrix.platform }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: windows
-            runner: windows-latest
-            command: npm run package:win
-            file: Kavora-${{ github.ref_name }}-windows-x64.exe
-          - platform: macos
+          - platform: windows-x64
+            runner: windows-2025
+            architecture: x64
+          - platform: macos-arm64
             runner: macos-15
-            command: npm run package:mac:native
-            file: Kavora-${{ github.ref_name }}-macos-arm64.dmg
+            architecture: arm64
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
+          architecture: ${{ matrix.architecture }}
           cache: npm
-      - run: npm ci
-      - shell: bash
-        run: ${{ matrix.command }}
-      - name: Stage release package
-        shell: bash
-        run: |
-          version=$(node -p "require('./package.json').version")
-          if [[ "${{ matrix.platform }}" == windows ]]; then
-            source_file="dist/Kavora-${version}-windows-x64.exe"
-          else
-            source_file="dist/Kavora-${version}-macos-arm64.dmg"
-          fi
-          test -s "$source_file"
-          mkdir -p release
-          cp "$source_file" "release/$(basename "$source_file")"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: kavora-${{ matrix.platform }}
-          path: release/Kavora-*
-          if-no-files-found: error
-          retention-days: 14
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: kavora-*
-          path: release
-          merge-multiple: true
-      - name: Publish paired downloads and site catalogue
+      - name: Verify committed source and version
         env:
-          GH_TOKEN: ${{ secrets.ENGINEERSQUARE_DOWNLOADS_TOKEN }}
-          SOURCE_COMMIT: ${{ github.sha }}
-          SOURCE_REPOSITORY: ${{ github.repository }}
-          BUILD_RUN: ${{ github.run_id }}
-          RUN_NUMBER: ${{ github.run_number }}
-        shell: bash
+          EXPECTED_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || { echo 'Add ENGINEERSQUARE_DOWNLOADS_TOKEN with release and contents write access to engineersquare-downloads.'; exit 1; }
-          version=$(node -p "require('./package.json').version")
-          short=${SOURCE_COMMIT:0:7}
-          tag="kavora-v${version}-${short}-r${RUN_NUMBER}"
-          windows="release/Kavora-${version}-windows-x64.exe"
-          mac="release/Kavora-${version}-macos-arm64.dmg"
-          test -s "$windows" && test -s "$mac"
-          gh release create "$tag" "$windows" "$mac" --repo Vijaysoni9097/engineersquare-downloads --title "Kavora ${version}" --notes "Kavora desktop packages built from ${SOURCE_REPOSITORY}@${SOURCE_COMMIT}."
-          build_url="https://github.com/${SOURCE_REPOSITORY}/actions/runs/${BUILD_RUN}"
-          base="https://github.com/Vijaysoni9097/engineersquare-downloads/releases/download/${tag}"
-          win_sha=$(shasum -a 256 "$windows" | awk '{print $1}')
-          mac_sha=$(shasum -a 256 "$mac" | awk '{print $1}')
-          win_bytes=$(wc -c < "$windows" | tr -d ' ')
-          mac_bytes=$(wc -c < "$mac" | tr -d ' ')
-          jq -n --arg version "$version" --arg commit "$SOURCE_COMMIT" --arg tag "$tag" --arg build "$build_url" \
-            --arg win "$base/$(basename "$windows")" --arg winSha "$win_sha" --argjson winBytes "$win_bytes" \
-            --arg mac "$base/$(basename "$mac")" --arg macSha "$mac_sha" --argjson macBytes "$mac_bytes" \
-            '{schemaVersion:1,productId:"kavora",version:$version,sourceCommit:$commit,releaseTag:$tag,buildStartedAt:(now|todate),files:[{productId:"kavora",platform:"windows",architecture:"x64",version:$version,sourceCommit:$commit,buildUrl:$build,url:$win,sha256:$winSha,bytes:$winBytes},{productId:"kavora",platform:"macos",architecture:"arm64",version:$version,sourceCommit:$commit,buildUrl:$build,url:$mac,sha256:$macSha,bytes:$macBytes}]}' > release/catalogue.json
-          gh repo clone Vijaysoni9097/engineersquare-downloads downloads
-          cp release/catalogue.json downloads/catalogue/kavora.json
-          cd downloads
-          git config user.name 'Engineer Square release automation'
-          git config user.email 'actions@users.noreply.github.com'
-          git add catalogue/kavora.json
-          git commit -m "Publish Kavora ${version} desktop catalogue"
-          git push origin HEAD:main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ -n "$EXPECTED_SHA" ]]; then test "$EXPECTED_SHA" = "$GITHUB_SHA"; fi
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then test "$GITHUB_REF" = "refs/tags/v$version"; fi
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify release integrity and workspace startup
+        run: |
+          npm run test:release
+          npm run test:smoke
+      - name: Build Windows x64 installer
+        if: runner.os == 'Windows'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run package:win
+      - name: Verify Windows installation, bundled runtime and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = node -p 'require("./package.json").version'
+          $installer = (Resolve-Path "dist/Kavora-$version-windows-x64.exe").Path
+          $destination = Join-Path $env:RUNNER_TEMP 'kavora-install-check'
+          $setup = Start-Process $installer -ArgumentList @('/S',"/D=$destination") -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)." }
+          try {
+            $binary = Join-Path $destination 'Kavora.exe'
+            $server = Join-Path $destination 'resources/app.asar/server.js'
+            if (-not (Test-Path $binary)) { throw 'Installed application is missing.' }
+            $env:ELECTRON_RUN_AS_NODE = '1'
+            $env:KAVORA_SMOKE_ARCH = 'x64'
+            & $binary (Join-Path $PWD 'scripts/smoke-server.mjs') $server
+            if ($LASTEXITCODE -ne 0) { throw 'Installed Windows workspace startup failed.' }
+          } finally {
+            Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+            Remove-Item Env:KAVORA_SMOKE_ARCH -ErrorAction SilentlyContinue
+            $uninstaller = Join-Path $destination 'Uninstall Kavora.exe'
+            if (Test-Path $uninstaller) {
+              $uninstall = Start-Process $uninstaller -ArgumentList @('/S') -Wait -PassThru
+              if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed.' }
+            } else { throw 'Uninstaller is missing.' }
+          }
+      - name: Build and verify native Apple-silicon Mac DMG
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          npm run package:mac:native
+          version=$(node -p 'require("./package.json").version')
+          codesign --verify --deep --strict dist/Kavora.app
+          lipo dist/Kavora.app/Contents/MacOS/Kavora -verify_arch arm64
+          lipo dist/Kavora.app/Contents/Resources/node -verify_arch arm64
+          hdiutil verify "dist/Kavora-$version-macos-arm64.dmg"
+          mount="$RUNNER_TEMP/kavora-dmg-check"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "dist/Kavora-$version-macos-arm64.dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Kavora.app"
+          codesign --verify --deep --strict "$app"
+          KAVORA_SMOKE_ARCH=arm64 "$app/Contents/Resources/node" scripts/smoke-server.mjs "$app/Contents/Resources/server.js"
+      - name: Record verified native package
+        run: node scripts/release-manifest.mjs ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kavora-${{ matrix.platform }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  paired:
+    name: Verify complete Windows and Mac pair
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: kavora-*
+          path: incoming
+      - name: Verify matching source, versions, architectures and checksums
+        run: node scripts/release-manifest.mjs combine
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Kavora-desktop-release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish-downloads:
+    name: Sync verified downloads to Engineer Square
+    needs: paired
+    if: vars.DOWNLOADS_PUBLISH_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the reviewed Kavora-capable publisher commit
+        env:
+          PUBLISHER_REF: ${{ vars.DOWNLOADS_PUBLISHER_REF }}
+          APP_ID: ${{ vars.DOWNLOADS_APP_ID }}
+        run: |
+          test -n "$APP_ID" || { echo 'Set DOWNLOADS_APP_ID.'; exit 1; }
+          [[ "$PUBLISHER_REF" =~ ^[a-f0-9]{40}$ ]] || { echo 'Set DOWNLOADS_PUBLISHER_REF to the reviewed downloads-repository commit with Kavora support.'; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Vijaysoni9097/engineersquare-downloads
+          ref: ${{ vars.DOWNLOADS_PUBLISHER_REF }}
+          path: .downloads-publisher
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Kavora source registration
+        run: |
+          node --input-type=module -e 'import {SOURCE_REPOSITORIES} from "./.downloads-publisher/lib/catalogue.mjs"; if (SOURCE_REPOSITORIES.kavora !== process.env.GITHUB_REPOSITORY) throw Error("The publisher does not register this Kavora repository.");'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Kavora-desktop-release
+          path: artifacts/publishing
+      - uses: ./.downloads-publisher/.github/actions/publish
+        with:
+          product: kavora
+          manifest: artifacts/publishing/release-manifest.json
+          directory: artifacts/publishing
+          app-id: ${{ vars.DOWNLOADS_APP_ID }}
+          private-key: ${{ secrets.DOWNLOADS_APP_PRIVATE_KEY }}
